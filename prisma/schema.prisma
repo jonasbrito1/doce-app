@@ -1,0 +1,286 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ===== AUTENTICAÇÃO =====
+
+model User {
+  id            String    @id @default(cuid())
+  name          String
+  email         String    @unique
+  password      String
+  role          UserRole  @default(USER)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  sales         Sale[]
+  purchases     Purchase[]
+
+  @@map("users")
+}
+
+enum UserRole {
+  ADMIN
+  USER
+}
+
+// ===== PRODUTOS =====
+
+model Category {
+  id          String    @id @default(cuid())
+  name        String    @unique
+  description String?
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  products    Product[]
+
+  @@map("categories")
+}
+
+model Product {
+  id           String   @id @default(cuid())
+  name         String
+  description  String?
+  sku          String?  @unique
+  costPrice    Decimal  @db.Decimal(10, 2)
+  salePrice    Decimal  @db.Decimal(10, 2)
+  stock        Int      @default(0)
+  minStock     Int      @default(5)
+  imageUrl     String?
+  active       Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  categoryId   String
+  category     Category @relation(fields: [categoryId], references: [id])
+
+  saleItems       SaleItem[]
+  stockMovements  StockMovement[]
+
+  @@map("products")
+}
+
+// ===== CLIENTES =====
+
+model Customer {
+  id        String   @id @default(cuid())
+  name      String
+  email     String?
+  phone     String?
+  cpfCnpj   String?  @unique
+  address   String?
+  city      String?
+  state     String?
+  zipCode   String?
+  notes     String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  sales      Sale[]
+  deliveries Delivery[]
+
+  @@map("customers")
+}
+
+// ===== FORNECEDORES =====
+
+model Supplier {
+  id        String   @id @default(cuid())
+  name      String
+  email     String?
+  phone     String?
+  cnpj      String?  @unique
+  address   String?
+  city      String?
+  state     String?
+  zipCode   String?
+  notes     String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  purchases Purchase[]
+
+  @@map("suppliers")
+}
+
+// ===== VENDAS =====
+
+model Sale {
+  id            String      @id @default(cuid())
+  saleNumber    Int         @unique @default(autoincrement())
+  status        SaleStatus  @default(PENDING)
+  paymentMethod PaymentMethod?
+  subtotal      Decimal     @db.Decimal(10, 2)
+  discount      Decimal     @default(0) @db.Decimal(10, 2)
+  total         Decimal     @db.Decimal(10, 2)
+  notes         String?
+  paidAt        DateTime?
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+
+  customerId    String?
+  customer      Customer?   @relation(fields: [customerId], references: [id])
+
+  userId        String
+  user          User        @relation(fields: [userId], references: [id])
+
+  items         SaleItem[]
+  delivery      Delivery?
+  transactions  FinancialTransaction[]
+
+  @@map("sales")
+}
+
+model SaleItem {
+  id        String   @id @default(cuid())
+  quantity  Int
+  unitPrice Decimal  @db.Decimal(10, 2)
+  total     Decimal  @db.Decimal(10, 2)
+  createdAt DateTime @default(now())
+
+  saleId    String
+  sale      Sale     @relation(fields: [saleId], references: [id], onDelete: Cascade)
+
+  productId String
+  product   Product  @relation(fields: [productId], references: [id])
+
+  @@map("sale_items")
+}
+
+enum SaleStatus {
+  PENDING
+  PAID
+  CANCELLED
+}
+
+enum PaymentMethod {
+  CASH
+  CREDIT_CARD
+  DEBIT_CARD
+  PIX
+  TRANSFER
+}
+
+// ===== ENTREGAS =====
+
+model Delivery {
+  id             String         @id @default(cuid())
+  status         DeliveryStatus @default(PENDING)
+  address        String
+  city           String?
+  state          String?
+  zipCode        String?
+  scheduledDate  DateTime?
+  deliveredAt    DateTime?
+  notes          String?
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+
+  saleId         String         @unique
+  sale           Sale           @relation(fields: [saleId], references: [id])
+
+  customerId     String
+  customer       Customer       @relation(fields: [customerId], references: [id])
+
+  @@map("deliveries")
+}
+
+enum DeliveryStatus {
+  PENDING
+  IN_TRANSIT
+  DELIVERED
+  CANCELLED
+}
+
+// ===== COMPRAS (INSUMOS) =====
+
+model Purchase {
+  id            String         @id @default(cuid())
+  status        PurchaseStatus @default(PENDING)
+  total         Decimal        @db.Decimal(10, 2)
+  notes         String?
+  purchaseDate  DateTime       @default(now())
+  createdAt     DateTime       @default(now())
+  updatedAt     DateTime       @updatedAt
+
+  supplierId    String
+  supplier      Supplier       @relation(fields: [supplierId], references: [id])
+
+  userId        String
+  user          User           @relation(fields: [userId], references: [id])
+
+  items         PurchaseItem[]
+  transactions  FinancialTransaction[]
+
+  @@map("purchases")
+}
+
+model PurchaseItem {
+  id          String   @id @default(cuid())
+  description String
+  quantity    Int
+  unitPrice   Decimal  @db.Decimal(10, 2)
+  total       Decimal  @db.Decimal(10, 2)
+  createdAt   DateTime @default(now())
+
+  purchaseId  String
+  purchase    Purchase @relation(fields: [purchaseId], references: [id], onDelete: Cascade)
+
+  @@map("purchase_items")
+}
+
+enum PurchaseStatus {
+  PENDING
+  COMPLETED
+  CANCELLED
+}
+
+// ===== ESTOQUE =====
+
+model StockMovement {
+  id          String        @id @default(cuid())
+  type        MovementType
+  quantity    Int
+  reason      String?
+  createdAt   DateTime      @default(now())
+
+  productId   String
+  product     Product       @relation(fields: [productId], references: [id])
+
+  @@map("stock_movements")
+}
+
+enum MovementType {
+  ENTRY
+  EXIT
+  ADJUSTMENT
+}
+
+// ===== FINANCEIRO =====
+
+model FinancialTransaction {
+  id          String          @id @default(cuid())
+  type        TransactionType
+  amount      Decimal         @db.Decimal(10, 2)
+  description String
+  date        DateTime        @default(now())
+  createdAt   DateTime        @default(now())
+
+  saleId      String?
+  sale        Sale?           @relation(fields: [saleId], references: [id])
+
+  purchaseId  String?
+  purchase    Purchase?       @relation(fields: [purchaseId], references: [id])
+
+  @@map("financial_transactions")
+}
+
+enum TransactionType {
+  INCOME
+  EXPENSE
+}
